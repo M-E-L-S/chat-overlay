@@ -31,19 +31,17 @@
   "linter": {
     "enabled": false,
     "rules": {
-      "recommended": true,
+      "preset": "recommended",
       "suspicious": {
         "noDuplicateProperties": "off",
-        "noDuplicateCustomProperties": "off",
-        // https://github.com/biomejs/biome/issues/7223
-        "noUnknownAtRules": "off"
+        "noDuplicateCustomProperties": "off"
       },
       "complexity": {
         "noImportantStyles": "off"
       },
       "nursery": {
         // https://biomejs.dev/linter/rules/use-sorted-classes/
-        // "useSortedClasses": "error"
+        // "useTailwindSortedClasses": "error"
       }
     },
     "domains": {
@@ -99,6 +97,12 @@
     },
     "parser": {
       "tailwindDirectives": true
+    }
+  },
+  "markdown": {
+    // Opt-in: without it Biome formats YAML frontmatter as Markdown and mangles it.
+    "parser": {
+      "frontmatter": true
     }
   }
 }

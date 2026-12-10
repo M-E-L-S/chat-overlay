@@ -46,7 +46,7 @@ Origin 只限制浏览器来源，本机程序仍可以伪造 Origin。入口保
 
 官方桥接器 SHA-256：`f312bc92ff9988a6753a2d53745baea8af9dce9c17f4f94b105892ab98594ab1`。
 下载时验证 Windows Authenticode 状态为 Valid，签名者为 Sparanoid, Inc.。
-Electron 44.7.0 Windows x64 包 SHA-256：`eee30dc8fa1f5ea95490e59f44e46ea68dd24c6e93d22facf70fe5c2d4c2665c`，从 Electron 文档列出的 npmmirror 镜像下载，并与官方包内校验表及 GitHub 资产摘要核对一致。
+Electron 45.6.2 Windows x64 包 SHA-256：`0aa6bf239dec143cff672ff7e86ff8c1d4ff27b6539f604758d0607403905290`，与官方 Electron npm 包内置校验表一致。
 本地修改后的 overlay 没有作者的代码签名；桥接器仍为未修改的官方已签名程序。
 
 ## 构建及验证
