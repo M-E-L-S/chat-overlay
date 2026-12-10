@@ -5,6 +5,7 @@ import path from 'node:path'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, safeStorage, session, shell, type IpcMainEvent } from 'electron'
 import { startManagedBridge } from './bridge-process'
 import { isAppPage, secureSession, secureWindow } from './desktop-security'
+import { startOfficialChat } from './official-chat'
 import { isExternalURL } from './security-policy'
 
 // All settings, Chromium state and crash data stay beside this portable build.
@@ -19,6 +20,7 @@ if (!app.requestSingleInstanceLock()) app.exit(0)
 const rendererFile = path.join(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`)
 const devURL = MAIN_WINDOW_VITE_DEV_SERVER_URL || undefined
 let managedBridge: Awaited<ReturnType<typeof startManagedBridge>> | undefined
+let officialChat: ReturnType<typeof startOfficialChat> | undefined
 let bridgeToken = ''
 let quitting = false
 
@@ -422,6 +424,7 @@ const registerIpcHandlers = () => {
   onTrusted('copy-bridge-token', () => {
     if (bridgeToken) clipboard.writeText(bridgeToken)
   })
+  onTrusted('show-official-chat', () => officialChat?.show())
 
   // Open external links in the system's default browser
   onTrusted('open-external', (_event, url) => {
@@ -491,6 +494,7 @@ const createWindow = () => {
     stopAlwaysOnTopWatchdog()
     destroyTitleBarSensor()
     mainWindow = null
+    if (officialChat) app.quit()
   })
 }
 
@@ -516,6 +520,7 @@ app.whenReady().then(async () => {
 
   // Create initial window
   createWindow()
+  if (managedBridge) officialChat = startOfficialChat(runtimeDir, managedBridge.port)
 
   // Handle app activation (macOS)
   app.on('activate', () => {
@@ -532,9 +537,12 @@ app.whenReady().then(async () => {
 })
 
 app.on('before-quit', event => {
-  if (!managedBridge || quitting) return
+  if (!managedBridge) return
   event.preventDefault()
+  if (quitting) return
   quitting = true
+  officialChat?.destroy()
+  officialChat = undefined
   void managedBridge.stop().finally(() => { managedBridge = undefined; app.quit() })
 })
 app.on('second-instance', () => {

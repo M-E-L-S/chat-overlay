@@ -23,5 +23,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getAppVersion: () => ipcRenderer.invoke('get-app-version'),
   getManagedBridge: () => ipcRenderer.invoke('get-managed-bridge'),
   copyBridgeToken: () => ipcRenderer.send('copy-bridge-token'),
+  showOfficialChat: () => ipcRenderer.send('show-official-chat'),
   openExternal: (url: string) => ipcRenderer.send('open-external', url),
 })

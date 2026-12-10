@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 // -r requires CommonJS. Run only with the development Electron binary.
-const { app, BrowserWindow, dialog } = require('electron')
+const { app, BrowserWindow, dialog, session } = require('electron')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const http = require('node:http')
@@ -25,10 +25,13 @@ let passed = false
 app.on('will-quit', () => { if (!passed) app.exit(1) })
 app.whenReady().then(async () => {
   try {
+    session.fromPartition('persist:laplace-chat').protocol.handle('https', () =>
+      new Response('<title>Test dashboard</title>', { headers: { 'Content-Type': 'text/html' } }))
     let win
     stage = 'wait for renderer'
     for (let i = 0; i < 100; i++) {
-      win = BrowserWindow.getAllWindows()[0]
+      win = BrowserWindow.getAllWindows().find(candidate =>
+        candidate.webContents.getURL().startsWith('file:') && !candidate.webContents.getURL().includes('sensor=1'))
       if (win && !win.webContents.isLoading() && await win.webContents.executeJavaScript('!!document.getElementById("title-bar")')) break
       await sleep(100)
     }
@@ -115,7 +118,7 @@ app.whenReady().then(async () => {
     console.log('Desktop smoke passed: 29 original fixtures, managed connection, settings, IPC and CSP')
     passed = true
     producer.terminate()
-    app.quit()
+    win.close()
   } catch (error) {
     console.error('Desktop smoke failed:', stage, error, errors)
     fs.writeFileSync(path.join(work, 'desktop-result.json'), JSON.stringify({ stage, error: String(error), errors }, null, 2))

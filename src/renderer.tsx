@@ -40,6 +40,7 @@ declare global {
       getAppVersion: () => Promise<string>
       getManagedBridge: () => Promise<ManagedBridge | null>
       copyBridgeToken: () => void
+      showOfficialChat: () => void
       openExternal: (url: string) => void
     }
   }

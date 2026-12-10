@@ -7,5 +7,5 @@ contextBridge.exposeInMainWorld('electronAPI', {
   setTitleBarHeight: noop, notifyTitleBarHovered: noop,
   onClickThroughEnabled: () => noop,
   getAppVersion: async () => 'test', getManagedBridge: async () => null,
-  copyBridgeToken: noop, openExternal: noop,
+  copyBridgeToken: noop, showOfficialChat: noop, openExternal: noop,
 })

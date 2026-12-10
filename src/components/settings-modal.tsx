@@ -275,7 +275,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                 <p>本机桥接器随悬浮窗自动启动和关闭。官方网页连接 <code>ws://{serverHost}:{serverPort}</code>。</p>
                 <div className='flex gap-2'>
                   <Button type='button' variant='outline' onClick={() => window.electronAPI.copyBridgeToken()}>复制网页连接令牌</Button>
-                  <Button type='button' variant='outline' onClick={() => window.electronAPI.openExternal('https://chat.laplace.live')}>打开官方网页</Button>
+                  <Button type='button' variant='outline' onClick={() => window.electronAPI.showOfficialChat()}>打开官方控制台</Button>
                 </div>
                 <p className='text-fg/60'>网页来源仅允许 https://chat.laplace.live；令牌只需粘贴到该网页的桥接设置。</p>
               </div>
