@@ -29,9 +29,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
     showGiftFree,
     showEntryEffect,
     customCSS,
-    serverHost,
-    serverPort,
-    serverBridgeAuthToken,
+    serverHost: savedHost,
+    serverPort: savedPort,
+    serverBridgeAuthToken: savedToken,
     allowedOrigins,
     setOpacity,
     setBaseFontSize,
@@ -49,6 +49,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
 
   // Get connection state from runtime store
   const { connectionState, managedBridge } = useRuntimeStore()
+  const serverHost = managedBridge?.host ?? savedHost
+  const serverPort = managedBridge?.port ?? savedPort
+  const serverBridgeAuthToken = managedBridge?.token ?? savedToken
 
   // Rooms available on the connected event fetcher (null = not supported, e.g.
   // an old fetcher without /info or a local Event Bridge server).
@@ -269,7 +272,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
             <h3 className='font-bold'>Server Settings</h3>
             {managedBridge && (
               <div className='space-y-2 text-sm'>
-                <p>本机桥接器随悬浮窗自动启动和关闭。官方网页连接 ws://127.0.0.1:9696。</p>
+                <p>本机桥接器随悬浮窗自动启动和关闭。官方网页连接 <code>ws://{serverHost}:{serverPort}</code>。</p>
                 <div className='flex gap-2'>
                   <Button type='button' variant='outline' onClick={() => window.electronAPI.copyBridgeToken()}>复制网页连接令牌</Button>
                   <Button type='button' variant='outline' onClick={() => window.electronAPI.openExternal('https://chat.laplace.live')}>打开官方网页</Button>
@@ -284,7 +287,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
               <Input
                 type='text'
                 id='server-host'
-                readOnly={managedBridge}
+                readOnly={!!managedBridge}
                 value={serverHost}
                 onChange={handleServerHostChange}
                 placeholder='localhost'
@@ -300,7 +303,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                 min={1}
                 max={65535}
                 id='server-port'
-                disabled={managedBridge}
+                disabled={!!managedBridge}
                 value={serverPort}
                 onChange={handleServerPortChange}
                 placeholder='9696'
@@ -315,7 +318,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
               <Input
                 type='password'
                 id='server-bridge-auth-token'
-                readOnly={managedBridge}
+                readOnly={!!managedBridge}
                 value={serverBridgeAuthToken}
                 onChange={handleServerBridgeAuthTokenChange}
                 placeholder='Optional'

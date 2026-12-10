@@ -3,8 +3,14 @@ import { ConnectionState } from '@laplace.live/event-bridge-sdk'
 import type { LaplaceEvent } from '@laplace.live/chat-sdk'
 import { validateEvent } from '../event-validation'
 
+export interface ManagedBridge {
+  host: string
+  port: string
+  token: string
+}
+
 interface RuntimeState {
-  managedBridge: boolean
+  managedBridge: ManagedBridge | null
   // Connection State
   connectionState: ConnectionState
   onlineUserCount: number | null
@@ -22,7 +28,7 @@ interface RuntimeState {
 const MAX_MESSAGES = 100
 
 export const useRuntimeStore = create<RuntimeState>()(set => ({
-  managedBridge: false,
+  managedBridge: null,
   // Default values
   connectionState: ConnectionState.DISCONNECTED,
   onlineUserCount: null,

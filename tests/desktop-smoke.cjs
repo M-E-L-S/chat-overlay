@@ -3,6 +3,7 @@
 const { app, BrowserWindow, dialog } = require('electron')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
+const http = require('node:http')
 const path = require('node:path')
 const WebSocket = require('ws')
 const { once } = require('node:events')
@@ -37,16 +38,19 @@ app.whenReady().then(async () => {
     stage = 'read managed connection'
     const bridge = await page.executeJavaScript('window.electronAPI.getManagedBridge()')
     assert.equal(bridge.host, '127.0.0.1')
+    assert.ok(Number(bridge.port) > 0)
     stage = 'verify credential storage'
-    assert.equal(await page.executeJavaScript('JSON.parse(localStorage.getItem("overlay-settings")).state.serverBridgeAuthToken'), '')
+    assert.equal(await page.executeJavaScript('JSON.parse(localStorage.getItem("overlay-settings"))?.state.serverBridgeAuthToken ?? ""'), '')
     assert.equal(page.getLastWebPreferences().sandbox, true)
     assert.equal(page.getLastWebPreferences().nodeIntegration, false)
     stage = 'send fixture events'
-    producer = new WebSocket('ws://127.0.0.1:9696', ['laplace-event-bridge-role-server', bridge.token], { origin: 'https://chat.laplace.live' })
+    producer = new WebSocket(`ws://${bridge.host}:${bridge.port}`, ['laplace-event-bridge-role-server', bridge.token], { origin: 'https://chat.laplace.live' })
     await once(producer, 'open')
     const { buildPreviewEvents } = await require('jiti').createJiti(__filename).import('../src/dev/preview-events.ts')
     const events = buildPreviewEvents()
-    const display = await page.executeJavaScript('JSON.parse(localStorage.getItem("overlay-settings")).state')
+    const display = await page.executeJavaScript(`JSON.parse(localStorage.getItem("overlay-settings"))?.state ?? {
+      showInteractionEvents: true, showGiftFree: false, showEntryEffect: false,
+    }`)
     const expectedRows = events.filter(event => {
       if (event.type === 'interaction' || event.type === 'like-click') return display.showInteractionEvents
       if (event.type === 'entry-effect') return display.showEntryEffect
@@ -80,14 +84,32 @@ app.whenReady().then(async () => {
     await sleep(200)
     assert.equal(await page.executeJavaScript('!!document.querySelector("[role=dialog]")'), true)
     assert.equal(await page.executeJavaScript('document.getElementById("server-host").readOnly'), true)
+    assert.equal(await page.executeJavaScript('document.getElementById("server-port").value'), bridge.port)
+    assert.ok(await page.executeJavaScript(`[...document.querySelectorAll('[role=dialog] code')].some(node =>
+      node.textContent === ${JSON.stringify(`ws://${bridge.host}:${bridge.port}`)})`))
     fs.writeFileSync(path.join(work, 'settings.png'), (await page.capturePage()).toPNG())
     await page.executeJavaScript('document.getElementById("server-host").scrollIntoView({block:"center"})')
     await sleep(200)
     fs.writeFileSync(path.join(work, 'bridge-settings.png'), (await page.capturePage()).toPNG())
     // CSP and session filtering must prevent an off-domain request.
     assert.equal(await page.executeJavaScript('fetch("https://example.com/security-smoke").then(()=>false,()=>true)'), true)
+    // The renderer may connect only to its own bridge, even on loopback.
+    let unexpectedRequests = 0
+    const otherPort = http.createServer((_request, response) => {
+      unexpectedRequests++
+      response.writeHead(200, { 'Access-Control-Allow-Origin': '*' }).end()
+    })
+    otherPort.listen(0, '127.0.0.1')
+    await once(otherPort, 'listening')
+    try {
+      const otherUrl = `http://127.0.0.1:${otherPort.address().port}/info`
+      assert.equal(await page.executeJavaScript(`fetch(${JSON.stringify(otherUrl)}).then(()=>false,()=>true)`), true)
+      assert.equal(unexpectedRequests, 0)
+    } finally {
+      otherPort.close()
+    }
     // The refusal above is intentional, not a regression.
-    const unexpected = errors.filter(message => !/example\.com|Content Security Policy|Refused to connect|violates.*policy/i.test(message))
+    const unexpected = errors.filter(message => !/example\.com|Content Security Policy|Refused to connect|violates.*policy|ERR_BLOCKED_BY_CLIENT/i.test(message))
     assert.deepEqual(unexpected, [])
     fs.writeFileSync(path.join(work, 'desktop-result.json'), JSON.stringify({ rows, sandbox: true, settings: true, externalRequestBlocked: true, errors: unexpected }, null, 2))
     console.log('Desktop smoke passed: 29 original fixtures, managed connection, settings, IPC and CSP')

@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
 import http, { type IncomingMessage } from 'node:http'
-import type { Socket } from 'node:net'
+import type { AddressInfo, Socket } from 'node:net'
 
 export const PRODUCER_ORIGIN = 'https://chat.laplace.live'
 const CLIENT = 'laplace-event-bridge-role-client'
@@ -29,8 +29,9 @@ export function authorizeBridgeRequest(req: Pick<IncomingMessage, 'headers' | 'u
 // A bounded HTTP upgrade proxy, not a second bridge implementation. The official
 // binary still owns WebSocket framing, heartbeat and event broadcasting.
 export async function startBridgeGateway(options: {
-  port: number; backendPort: number; token: string; backendToken: string; devOrigin?: string
+  port: number; token: string; devOrigin?: string
 }) {
+  let backendEndpoint: { port: number; token: string } | undefined
   const sockets = new Set<Socket>()
   const server = http.createServer({ requestTimeout: 5000, headersTimeout: 5000, maxHeaderSize: 8192 }, (_req, res) => {
     res.writeHead(404, { 'Cache-Control': 'no-store', Connection: 'close' }).end()
@@ -44,21 +45,25 @@ export async function startBridgeGateway(options: {
   server.on('upgrade', (req, socket, head) => {
     socket.on('error', () => socket.destroy())
     const host = req.headers.host
-    if ((host !== `127.0.0.1:${options.port}` && host !== `localhost:${options.port}`) ||
+    if ((host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) ||
       !authorizeBridgeRequest(req, options.token, options.devOrigin)) {
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
+      return
+    }
+    if (!backendEndpoint) {
+      socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
       return
     }
     socket.pause()
     const role = req.headers['sec-websocket-protocol']!.split(',')[0].trim()
     const upstream = http.request({
-      host: '127.0.0.1', port: options.backendPort, path: '/', method: 'GET',
+      host: '127.0.0.1', port: backendEndpoint.port, path: '/', method: 'GET',
       headers: {
-        Host: `127.0.0.1:${options.backendPort}`,
+        Host: `127.0.0.1:${backendEndpoint.port}`,
         Connection: 'Upgrade', Upgrade: 'websocket',
         'Sec-WebSocket-Version': '13',
         'Sec-WebSocket-Key': req.headers['sec-websocket-key'] ?? '',
-        'Sec-WebSocket-Protocol': `${role}, ${options.backendToken}`,
+        'Sec-WebSocket-Protocol': `${role}, ${backendEndpoint.token}`,
       },
     })
     const timer = setTimeout(() => upstream.destroy(new Error('Bridge handshake timed out')), 5000)
@@ -88,7 +93,12 @@ export async function startBridgeGateway(options: {
     server.once('error', reject)
     server.listen(options.port, '127.0.0.1', () => { server.removeListener('error', reject); resolve() })
   })
+  const { port } = server.address() as AddressInfo
   return {
+    port,
+    setBackend(port: number, token: string) {
+      backendEndpoint = { port, token }
+    },
     async stop() {
       for (const socket of sockets) socket.destroy()
       await new Promise<void>(resolve => server.close(() => resolve()))

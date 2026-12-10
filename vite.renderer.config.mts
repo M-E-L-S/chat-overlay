@@ -13,7 +13,8 @@ export default defineConfig({
     name: 'local-content-security-policy',
     apply: 'build',
     transformIndexHtml() {
-      return [{ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: contentSecurityPolicy() }, injectTo: 'head-prepend' }]
+      // The port is selected at launch. Electron restricts requests to that port in secureSession.
+      return [{ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: contentSecurityPolicy('*') }, injectTo: 'head-prepend' }]
     },
   }],
   resolve: {

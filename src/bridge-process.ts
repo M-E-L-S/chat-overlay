@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import net from 'node:net'
 
 import { startBridgeGateway } from './bridge-gateway.ts'
+import { DEFAULT_BRIDGE_PORT } from './security-policy.ts'
 
 export const BRIDGE_SHA256 = 'f312bc92ff9988a6753a2d53745baea8af9dce9c17f4f94b105892ab98594ab1'
 
@@ -40,14 +41,22 @@ async function stopChild(child: ChildProcess) {
 }
 
 export async function startManagedBridge(options: {
-  executable: string; token: string; devOrigin?: string; onFailure: () => void
+  executable: string; token: string; devOrigin?: string; preferredPort?: number; onFailure: () => void
 }) {
   const digest = createHash('sha256').update(await readFile(options.executable)).digest('hex')
   if (digest !== BRIDGE_SHA256) throw new Error('官方桥接器完整性校验失败，未运行该文件。请恢复已核验的 0.3.21 发布版。')
-  const backendPort = await unusedPort()
+  const { token, devOrigin, preferredPort = DEFAULT_BRIDGE_PORT } = options
+  const gateway = await startBridgeGateway({ port: preferredPort, token, devOrigin }).catch((error: NodeJS.ErrnoException) => {
+    // Windows may report EACCES for an excluded or exclusively bound port.
+    if (error.code !== 'EADDRINUSE' && error.code !== 'EACCES') throw error
+    return startBridgeGateway({ port: 0, token, devOrigin })
+  })
+  // Reserve the public endpoint before selecting the private port.
+  const backendPort = await unusedPort().catch(async error => {
+    await gateway.stop()
+    throw error
+  })
   const backendToken = randomBytes(32).toString('base64url')
-  // Claim the public endpoint first. Never silently connect to another process.
-  const gateway = await startBridgeGateway({ port: 9696, backendPort, token: options.token, backendToken, devOrigin: options.devOrigin })
   const child = spawn(options.executable, ['--host', '127.0.0.1', '--port', String(backendPort), '--auth', backendToken], {
     windowsHide: true, shell: false, stdio: 'ignore',
   })
@@ -68,6 +77,7 @@ export async function startManagedBridge(options: {
       await new Promise(resolve => setTimeout(resolve, 100))
     }
     if (!ready || failed) throw new Error('官方桥接器未能启动；请检查文件是否被系统拦截。')
+    gateway.setBackend(backendPort, backendToken)
   } catch (error) {
     stopping = true
     await gateway.stop()
@@ -75,6 +85,7 @@ export async function startManagedBridge(options: {
     throw error
   }
   return {
+    port: gateway.port,
     pid: child.pid,
     async stop() {
       stopping = true

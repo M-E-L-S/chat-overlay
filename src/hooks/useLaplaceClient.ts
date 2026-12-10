@@ -9,8 +9,11 @@ import { roomAllowed, validateEvent } from '../event-validation'
 export function useLaplaceClient() {
   const clientRef = useRef<LaplaceEventBridgeClient | null>(null)
 
-  const { serverHost, serverPort, serverBridgeAuthToken, allowedOrigins } = useSettingsStore()
-  const { setConnectionState, setOnlineUserCount, addMessage, clearMessages } = useRuntimeStore()
+  const { serverHost: savedHost, serverPort: savedPort, serverBridgeAuthToken: savedToken, allowedOrigins } = useSettingsStore()
+  const { managedBridge, setConnectionState, setOnlineUserCount, addMessage, clearMessages } = useRuntimeStore()
+  const serverHost = managedBridge?.host ?? savedHost
+  const serverPort = managedBridge?.port ?? savedPort
+  const serverBridgeAuthToken = managedBridge?.token ?? savedToken
 
   // Use ref for allowedOrigins to avoid stale closures
   const allowedOriginsRef = useRef(allowedOrigins)

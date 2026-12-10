@@ -1,5 +1,6 @@
 // Keep remote media passive: the app never needs a remote script, frame or worker.
 export const MEDIA_HOSTS = ['hdslb.com', 'biliimg.com', 'bilibili.com', 'laplace.live']
+export const DEFAULT_BRIDGE_PORT = 9696
 
 export function isMediaURL(value: string): boolean {
   try {
@@ -23,7 +24,7 @@ export function isExternalURL(value: unknown): value is string {
   }
 }
 
-export function contentSecurityPolicy(devURL?: string): string {
+export function contentSecurityPolicy(bridgePort: number | '*' = DEFAULT_BRIDGE_PORT, devURL?: string): string {
   const dev = devURL ? new URL(devURL).origin : ''
   const hotReload = dev.replace(/^http/, 'ws')
   return [
@@ -33,7 +34,7 @@ export function contentSecurityPolicy(devURL?: string): string {
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' data: blob: ${MEDIA_HOSTS.map(host => `https://${host} https://*.${host}`).join(' ')}`,
     `font-src 'self' data: ${MEDIA_HOSTS.map(host => `https://${host} https://*.${host}`).join(' ')}`,
-    `connect-src ws://127.0.0.1:9696 http://127.0.0.1:9696${dev ? ` ${dev} ${hotReload}` : ''}`,
+    `connect-src ws://127.0.0.1:${bridgePort} http://127.0.0.1:${bridgePort}${dev ? ` ${dev} ${hotReload}` : ''}`,
     "object-src 'none'", "frame-src 'none'", "worker-src 'none'", "base-uri 'none'", "form-action 'none'",
   ].join('; ')
 }

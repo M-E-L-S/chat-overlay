@@ -417,7 +417,7 @@ const registerIpcHandlers = () => {
   })
   ipcMain.handle('get-managed-bridge', event => {
     if (!trustedMainSender(event)) throw new Error('Untrusted IPC sender')
-    return managedBridge ? { host: '127.0.0.1', port: '9696', token: bridgeToken } : null
+    return managedBridge ? { host: '127.0.0.1', port: String(managedBridge.port), token: bridgeToken } : null
   })
   onTrusted('copy-bridge-token', () => {
     if (bridgeToken) clipboard.writeText(bridgeToken)
@@ -496,7 +496,6 @@ const createWindow = () => {
 
 // Initialize app
 app.whenReady().then(async () => {
-  secureSession(session.defaultSession, rendererFile, devURL)
   if (process.platform === 'win32' && process.env.CHAT_OVERLAY_MANAGED_BRIDGE !== '0') {
     bridgeToken = loadBridgeToken()
     managedBridge = await startManagedBridge({
@@ -511,6 +510,7 @@ app.whenReady().then(async () => {
       },
     })
   }
+  secureSession(session.defaultSession, rendererFile, managedBridge?.port, devURL)
   // Register IPC handlers once
   registerIpcHandlers()
 
@@ -526,9 +526,7 @@ app.whenReady().then(async () => {
     }
   })
 }).catch(error => {
-  const message = error?.code === 'EADDRINUSE'
-    ? '127.0.0.1:9696 已被占用。请先关闭原来的桥接器或其他悬浮窗，本程序不会接管已有服务。'
-    : error instanceof Error ? error.message : '启动失败。'
+  const message = error instanceof Error ? error.message : '启动失败。'
   dialog.showErrorBox('LAPLACE 启动失败', message)
   app.quit()
 })

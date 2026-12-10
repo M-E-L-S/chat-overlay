@@ -19,7 +19,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { DebugMenu } from './dev/debug-menu'
 import { useLaplaceClient } from './hooks/useLaplaceClient'
 import { cn } from './lib/cn'
-import { useRuntimeStore } from './store/useRuntimeStore'
+import { type ManagedBridge, useRuntimeStore } from './store/useRuntimeStore'
 import { useSettingsStore } from './store/useSettingsStore'
 import AnimatedNumber from './utils/animated-numbers'
 
@@ -38,7 +38,7 @@ declare global {
       notifyTitleBarHovered: () => void
       onClickThroughEnabled: (callback: (enabled: boolean) => void) => () => void
       getAppVersion: () => Promise<string>
-      getManagedBridge: () => Promise<{ host: string; port: string; token: string } | null>
+      getManagedBridge: () => Promise<ManagedBridge | null>
       copyBridgeToken: () => void
       openExternal: (url: string) => void
     }
@@ -302,10 +302,7 @@ if (container) {
     root.render(<TitleBarSensor />)
   } else {
     window.electronAPI.getManagedBridge().then(bridge => {
-      if (bridge) {
-        useSettingsStore.setState({ serverHost: bridge.host, serverPort: bridge.port, serverBridgeAuthToken: bridge.token })
-        useRuntimeStore.setState({ managedBridge: true })
-      }
+      useRuntimeStore.setState({ managedBridge: bridge })
       root.render(<App />)
     }).catch(() => root.render(<div role='alert'>无法读取本机桥接配置，请重启悬浮窗。</div>))
   }

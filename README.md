@@ -8,7 +8,7 @@
 
 双击 `out/LAPLACE Chat Overlay-win32-x64/chat-overlay.exe`，保留整个目录。
 
-首次在 **Settings → Server Settings** 复制连接令牌；在 [LAPLACE Chat](https://chat.laplace.live) 的桥接设置中填写 `ws://127.0.0.1:9696` 和令牌，然后保持网页运行。生产者网页来源仅允许 `https://chat.laplace.live`。
+在 **Settings → Server Settings** 查看桥接地址并复制连接令牌，再填入 [LAPLACE Chat](https://chat.laplace.live) 的桥接设置，然后保持网页运行。默认地址是 `ws://127.0.0.1:9696`，端口不可用时以悬浮窗显示的地址为准。
 
 详细说明见 [本地运行](docs/local-run.md)。程序与上游产品名称相同，本 fork 的 overlay 未使用作者签名；内附桥接器为固定版本的官方已签名程序。
 

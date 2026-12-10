@@ -2,7 +2,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { BrowserWindow, Session } from 'electron'
 
-import { contentSecurityPolicy, isMediaURL } from './security-policy.ts'
+import { contentSecurityPolicy, DEFAULT_BRIDGE_PORT, isMediaURL } from './security-policy.ts'
 
 export function isAppPage(url: string, rendererFile: string, devURL?: string): boolean {
   try {
@@ -23,12 +23,13 @@ export function secureWindow(window: BrowserWindow) {
   window.webContents.on('will-attach-webview', event => event.preventDefault())
 }
 
-export function secureSession(session: Session, rendererFile: string, devURL?: string) {
+export function secureSession(session: Session, rendererFile: string, bridgePort = DEFAULT_BRIDGE_PORT, devURL?: string) {
   session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
   session.setPermissionCheckHandler(() => false)
   session.on('will-download', event => event.preventDefault())
   const rendererRoot = path.dirname(rendererFile)
   const devOrigin = devURL ? new URL(devURL).origin : ''
+  const bridgePortText = String(bridgePort)
   session.webRequest.onBeforeRequest((details, callback) => {
     let allowed = false
     try {
@@ -38,7 +39,7 @@ export function secureSession(session: Session, rendererFile: string, devURL?: s
         allowed = !relative.startsWith('..') && !path.isAbsolute(relative)
       } else if (devURL && (url.origin === devOrigin || url.origin === devOrigin.replace(/^http/, 'ws'))) {
         allowed = true
-      } else if (url.hostname === '127.0.0.1' && url.port === '9696' && !url.username && !url.password) {
+      } else if (url.hostname === '127.0.0.1' && url.port === bridgePortText && !url.username && !url.password) {
         allowed = (url.protocol === 'ws:' && details.resourceType === 'webSocket') ||
           (url.protocol === 'http:' && url.pathname === '/info' && details.resourceType === 'xhr')
       } else if (['image', 'font', 'stylesheet'].includes(details.resourceType)) {
@@ -51,7 +52,7 @@ export function secureSession(session: Session, rendererFile: string, devURL?: s
     if (details.resourceType !== 'mainFrame') { callback({}); return }
     callback({ responseHeaders: {
       ...details.responseHeaders,
-      'Content-Security-Policy': [contentSecurityPolicy(devURL)],
+      'Content-Security-Policy': [contentSecurityPolicy(bridgePort, devURL)],
       'X-Content-Type-Options': ['nosniff'],
     } })
   })

@@ -37,6 +37,7 @@ test('passive CDN media remains usable, script and URL escape routes are blocked
   assert.match(csp, /script-src 'self'/)
   assert.match(csp, /style-src 'self' 'unsafe-inline'/)
   assert.doesNotMatch(csp, /unsafe-eval/)
+  assert.match(contentSecurityPolicy(12345), /connect-src ws:\/\/127\.0\.0\.1:12345 http:\/\/127\.0\.0\.1:12345;/)
 })
 
 test('valid rich messages survive unchanged; malformed and excessive events do not', () => {
@@ -51,8 +52,8 @@ test('valid rich messages survive unchanged; malformed and excessive events do n
   assert.equal(validateEvent({ type: 'online-update', online: 100 }), true)
 })
 
-async function open(origin, auth = token, selectedRole = role) {
-  const socket = new WebSocket('ws://127.0.0.1:9696', [selectedRole, auth], origin ? { origin } : {})
+async function open(port, origin, auth = token, selectedRole = role) {
+  const socket = new WebSocket(`ws://127.0.0.1:${port}`, [selectedRole, auth], origin ? { origin } : {})
   await once(socket, 'open')
   return socket
 }
@@ -64,12 +65,26 @@ test('real official release: launch, authenticated broadcast, denied origins, po
   })
   const sockets = []
   try {
-    await assert.rejects(open('https://evil.test'), /403/)
-    await assert.rejects(open(PRODUCER_ORIGIN, 'wrong'), /403/)
-    await assert.rejects(open(undefined), /403/)
-    const producer = await open(PRODUCER_ORIGIN)
+    const secondToken = randomBytes(32).toString('base64url')
+    const fallback = await startManagedBridge({
+      executable: path.resolve('resources/bridge/leb-server-windows-x64.exe'), token: secondToken,
+      preferredPort: service.port,
+      onFailure: () => assert.fail('fallback bridge exited unexpectedly'),
+    })
+    try {
+      assert.notEqual(fallback.port, service.port)
+      await assert.rejects(open(fallback.port, PRODUCER_ORIGIN), /403/)
+      const fallbackProducer = await open(fallback.port, PRODUCER_ORIGIN, secondToken)
+      fallbackProducer.terminate()
+    } finally {
+      await fallback.stop()
+    }
+    await assert.rejects(open(service.port, 'https://evil.test'), /403/)
+    await assert.rejects(open(service.port, PRODUCER_ORIGIN, 'wrong'), /403/)
+    await assert.rejects(open(service.port, undefined), /403/)
+    const producer = await open(service.port, PRODUCER_ORIGIN)
     sockets.push(producer)
-    const client = await open('file://', token, clientRole)
+    const client = await open(service.port, 'file://', token, clientRole)
     sockets.push(client)
     // Skip the welcome and test an actual event through both proxy directions.
     const event = { type: 'message', id: 'security-test', origin: 123, username: '测试', message: '正常弹幕与表情保持原样' }
@@ -80,15 +95,11 @@ test('real official release: launch, authenticated broadcast, denied origins, po
     producer.send(JSON.stringify(event))
     const value = await received
     assert.deepEqual({ ...value, source: undefined }, { ...event, source: undefined })
-    await assert.rejects(startManagedBridge({
-      executable: path.resolve('resources/bridge/leb-server-windows-x64.exe'), token,
-      onFailure() {},
-    }), /EADDRINUSE/)
   } finally {
     for (const socket of sockets) socket.terminate()
     await service.stop()
   }
   assert.throws(() => process.kill(service.pid, 0), /ESRCH/)
-  const response = await fetch('http://127.0.0.1:9696').then(() => true, () => false)
+  const response = await fetch(`http://127.0.0.1:${service.port}`).then(() => true, () => false)
   assert.equal(response, false)
 })
