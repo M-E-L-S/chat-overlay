@@ -6,6 +6,8 @@ const { once } = require('node:events')
 const { app, BrowserWindow, safeStorage, session } = require('electron')
 const { WebSocketServer } = require('ws')
 
+app.commandLine.appendSwitch('host-resolver-rules', 'MAP localhost 127.0.0.1')
+
 const origin = 'https://chat.laplace.live'
 const home = origin + '/'
 const dashboard = origin + '/dashboard/123,456?fixture=private'
@@ -74,19 +76,21 @@ app.whenReady().then(async () => {
     window.close()
     assert.equal(window.isVisible(), false)
 
-    const connected = once(bridge, 'connection')
-    await window.webContents.executeJavaScript(`new Promise((resolve, reject) => {
-      const ws = new WebSocket("ws://127.0.0.1:${bridge.address().port}");
-      ws.onopen = () => { ws.close(); resolve(); };
-      ws.onerror = () => reject(new Error('Hidden dashboard could not connect to the bridge'));
-    })`)
-    const [, request] = await connected
-    assert.equal(request.headers.origin, origin)
-    assert.equal(await window.webContents.executeJavaScript(`new Promise(resolve => {
-      const ws = new WebSocket("ws://127.0.0.1:${otherPort.address().port}");
-      ws.onopen = () => { ws.close(); resolve(true); };
-      ws.onerror = () => resolve(false);
-    })`), false)
+    function connect(host, port) {
+      const url = `ws://${host}:${port}/`
+      return window.webContents.executeJavaScript(`new Promise(resolve => {
+        const ws = new WebSocket(${JSON.stringify(url)});
+        ws.onopen = () => { ws.close(); resolve(true); };
+        ws.onerror = () => resolve(false);
+      })`)
+    }
+    for (const host of ['localhost', '127.0.0.1']) {
+      const connected = once(bridge, 'connection')
+      assert.equal(await connect(host, bridge.address().port), true, `${host} should reach the bridge`)
+      const [, request] = await connected
+      assert.equal(request.headers.origin, origin)
+      assert.equal(await connect(host, otherPort.address().port), false, `other ${host} ports are blocked`)
+    }
     official.show()
     assert.ok(window.isVisible())
     official.destroy()

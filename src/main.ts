@@ -8,6 +8,12 @@ import { isAppPage, secureSession, secureWindow } from './desktop-security'
 import { startOfficialChat } from './official-chat'
 import { isExternalURL } from './security-policy'
 
+const bridgeManaged = process.platform === 'win32' && process.env.CHAT_OVERLAY_MANAGED_BRIDGE !== '0'
+if (bridgeManaged) {
+  // Match the gateway's IPv4 listener even when the port has a separate IPv6 listener.
+  app.commandLine.appendSwitch('host-resolver-rules', 'MAP localhost 127.0.0.1')
+}
+
 // All settings, Chromium state and crash data stay beside this portable build.
 const runtimeDir = app.isPackaged ? path.join(path.dirname(process.execPath), 'runtime') : path.resolve('..', 'runtime')
 fs.mkdirSync(runtimeDir, { recursive: true })
@@ -500,7 +506,7 @@ const createWindow = () => {
 
 // Initialize app
 app.whenReady().then(async () => {
-  if (process.platform === 'win32' && process.env.CHAT_OVERLAY_MANAGED_BRIDGE !== '0') {
+  if (bridgeManaged) {
     bridgeToken = loadBridgeToken()
     managedBridge = await startManagedBridge({
       executable: app.isPackaged

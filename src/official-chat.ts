@@ -36,7 +36,8 @@ export function startOfficialChat(runtimeDir: string, bridgePort: number) {
     const hostname = target.hostname.replace(/\.$/, '')
     const isLocal = hostname === 'localhost' || hostname.endsWith('.localhost') ||
       hostname.endsWith('.local') || !!isIP(hostname.replace(/^\[|\]$/g, ''))
-    const isBridge = target.protocol === 'ws:' && target.hostname === '127.0.0.1' &&
+    const isBridge = target.protocol === 'ws:' &&
+      (target.hostname === '127.0.0.1' || target.hostname === 'localhost') &&
       target.port === String(bridgePort) && !target.username && !target.password
     reply({ cancel: target.protocol === 'file:' || (isLocal && !isBridge) })
   })

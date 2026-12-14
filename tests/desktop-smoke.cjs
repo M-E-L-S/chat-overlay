@@ -5,7 +5,6 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const http = require('node:http')
 const path = require('node:path')
-const WebSocket = require('ws')
 const { once } = require('node:events')
 
 const work = path.resolve('.cache/qa')
@@ -19,7 +18,6 @@ app.on('browser-window-created', (_event, win) => {
   })
 })
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
-let producer
 let stage = 'start'
 let passed = false
 app.on('will-quit', () => { if (!passed) app.exit(1) })
@@ -46,9 +44,11 @@ app.whenReady().then(async () => {
     assert.equal(await page.executeJavaScript('JSON.parse(localStorage.getItem("overlay-settings"))?.state.serverBridgeAuthToken ?? ""'), '')
     assert.equal(page.getLastWebPreferences().sandbox, true)
     assert.equal(page.getLastWebPreferences().nodeIntegration, false)
-    stage = 'send fixture events'
-    producer = new WebSocket(`ws://${bridge.host}:${bridge.port}`, ['laplace-event-bridge-role-server', bridge.token], { origin: 'https://chat.laplace.live' })
-    await once(producer, 'open')
+    stage = 'send fixture events from official chat'
+    const official = BrowserWindow.getAllWindows().find(candidate =>
+      candidate.webContents.session === session.fromPartition('persist:laplace-chat'))
+    assert.ok(official, 'official window did not start')
+    for (let i = 0; i < 100 && official.webContents.isLoading(); i++) await sleep(50)
     const { buildPreviewEvents } = await require('jiti').createJiti(__filename).import('../src/dev/preview-events.ts')
     const events = buildPreviewEvents()
     const display = await page.executeJavaScript(`JSON.parse(localStorage.getItem("overlay-settings"))?.state ?? {
@@ -60,7 +60,14 @@ app.whenReady().then(async () => {
       if (event.type === 'gift' && event.coinType === 'silver') return display.showGiftFree
       return true
     }).length
-    for (const event of events) producer.send(JSON.stringify(event))
+    await official.webContents.executeJavaScript(`new Promise((resolve, reject) => {
+      const producer = new WebSocket(${JSON.stringify(`ws://localhost:${bridge.port}`)}, ['laplace-event-bridge-role-server', ${JSON.stringify(bridge.token)}]);
+      producer.onerror = () => reject(new Error('Official chat could not connect to the localhost bridge'));
+      producer.onopen = () => {
+        for (const event of ${JSON.stringify(events)}) producer.send(JSON.stringify(event));
+        resolve();
+      };
+    })`)
     await sleep(1500)
     const rows = await page.executeJavaScript('document.querySelectorAll("[data-slot=event]").length')
     assert.equal(rows, expectedRows)
@@ -117,12 +124,10 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(work, 'desktop-result.json'), JSON.stringify({ rows, sandbox: true, settings: true, externalRequestBlocked: true, errors: unexpected }, null, 2))
     console.log('Desktop smoke passed: 29 original fixtures, managed connection, settings, IPC and CSP')
     passed = true
-    producer.terminate()
     win.close()
   } catch (error) {
     console.error('Desktop smoke failed:', stage, error, errors)
     fs.writeFileSync(path.join(work, 'desktop-result.json'), JSON.stringify({ stage, error: String(error), errors }, null, 2))
-    producer?.terminate()
     process.exitCode = 1
     app.quit()
   }
